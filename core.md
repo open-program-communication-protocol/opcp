@@ -25,11 +25,35 @@ A profile MUST define:
 1. **Programs**: the native identifier of a program, its syntax, the native registry where programs are declared, how the programs in it are enumerated, and the media ranges that an entry in it declares.
 2. **Manifests**: where manifests are stored, how they are enumerated and, when more than one declares the same `id`, which one applies.
 3. **Instances**: the transport address of each instance, such that a sender can find the live instances of a program from its identifier; if a program can have live instances without having a manifest or an entry in the native registry, how the programs that have live instances are enumerated; the identifier of an instance, unique among the live instances of its program; the order in which they started; and, if instances can have unlisted endpoints, the transport address of each, such that a sender can determine the program and the instance from it.
-4. **Identity**: how the user and, where possible, the program of a party are determined from the identity that the transport provides, which programs the platform confines, and which identities the platform verifies beyond the user.
+4. **Identity**: how the user and, where possible, the program of a party are determined from the identity that the transport provides, which programs the platform confines, how a receiver determines that a sender is not confined, and which identities the platform verifies beyond the user.
 5. **Launching**: how a sender launches a program that has a manifest so that it publishes, how it launches a program through the native registry with content, including which content items can be passed that way, and where and under which name a sender saves content to a file to pass it that way.
 6. **Isolation**: how endpoints are protected so that other users reach a party only as the profile and the receiver allow.
 
 A profile MAY define how a process learns the transport address of an unlisted endpoint of the instance that launched it, which the process uses as a sender in step 2 of [Resolution and activation](#resolution-and-activation).
+
+## Types
+The tables of this specification use these types, and each binding states how they are encoded:
+- `string`: a sequence of Unicode characters.
+- `integer`: a whole number.
+- `boolean`: true or false.
+- `object`: a set of fields, each with a name and a value, with distinct names.
+- `array of T`: an ordered sequence of values of type `T`.
+- `bytes`: a sequence of octets.
+- `handle`: an open file carried with the message by the binding.
+- `schema`: a JSON Schema, as [Schemas](#schemas) defines.
+
+A type defined by a table is named as that table states, such as `Content`.
+
+## Names
+A name is a sequence of 1 to 255 characters from `A` to `Z`, `a` to `z`, `0` to `9`, `_`, `-` and `.`, whose first character is a letter or `_`. Names are compared byte by byte, so that `Pause` and `pause` are different names.
+
+Names are given to operations, to error codes, to fields, to bindings and to profiles:
+- A program names its [program operations](#program-operations) and the fields at the top level of their arguments and results, and MAY name the error codes that they fail with. The program operations of each program are in a namespace of their own, separate from the operations of the core. The error codes of a program operation are those that this specification defines, with the meaning that it gives them, and those that its program names.
+- Of the other names, those that contain no `.` are reserved to this specification and are assigned only by its revisions. Any other MUST start with a reverse domain name that its author controls, such as `org.example.`. A party that does not know it ignores it, if it is a field, and otherwise treats it as unknown.
+- The names that start with `_` are reserved to this specification in every namespace, including the program operations of each program, the fields at the top level of their arguments and results, and their error codes. The error codes that this specification adds after those in [Errors](#errors) start with `_`.
+- The keys of the objects below the top level of the arguments and results of a program operation are data of the program and have no syntax.
+
+Media types are named as [`media_type`](#media_type) states.
 
 ## Content
 A content item is one piece of content with a media type. It identifies the original, carries the bytes, or both.
@@ -43,10 +67,11 @@ A content item is one piece of content with a media type. It identifies the orig
 | `data` | bytes | no | The content as bytes. |
 | `handle` | handle | no | An open file from which the content is read. |
 
-`text`, `data` and `handle` are the bytes of the content.
+This type is named `Content`. `text`, `data` and `handle` are the bytes of the content.
 
 - A content item MUST contain `location`, the bytes, or both. It MUST NOT contain more than one of `text`, `data` and `handle`.
 - When a content item contains both, the bytes are the content and `location` identifies its original. The bytes MAY differ from what is at `location`, for example when they contain unsaved changes.
+- In a request, the content items that have `data` or `handle` are those that the request marks, as its binding states. A request can mark values at any position of its arguments. A value that the request does not mark is not a content item with `data` or `handle`, whatever its fields.
 
 ### `media_type`
 - It MUST follow the `media-type` syntax of RFC 9110, section 8.3.1, and SHOULD be a type registered in the IANA Media Types registry when one describes the content. The type and the subtype MUST NOT be `*`.
@@ -77,16 +102,22 @@ A content item is one piece of content with a media type. It identifies the orig
 - When a handle is a stream, the receiver cannot tell whether it ended because the content ended or because the writer ended.
 - When a content item has bytes that are in a file and its content is not what is at `location`, the sender SHOULD carry them as `handle` when the binding provides handles, and as `data` otherwise.
 
-## Manifest
-A manifest is what a program declares about itself, available while the program is not running. Each profile defines where manifests are stored.
+## Manifests
+A manifest states what a program offers: the content it accepts and its operations. The manifest of a program is the one that the program declares about itself, available while it is not running; each profile defines where these are stored. The manifest of an instance is the one that the instance gives with [`describe`](#describe).
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `id` | string | yes | Native identifier of the program. |
 | `name` | string | no | Name to display. |
 | `accepts` | array of strings | no | Media ranges the program accepts in `deliver`. |
+| `operations` | array of Operation | no | Operations of the program, with distinct names. |
 
-A manifest that does not meet a requirement that this specification or its profile places on its content is invalid. A program whose manifest is invalid has no manifest.
+This type is named `Manifest`.
+
+- A manifest that does not meet a requirement that this specification or its profile places on its content, other than the requirements on the entries of `operations`, is invalid. A program whose manifest is invalid has no manifest.
+- In a manifest, a party ignores each entry of `operations` that does not meet the requirements of [Program operations](#program-operations), and every entry whose `name` another entry repeats; the rest of the manifest applies. A party is not required to check that a schema is a JSON Schema of draft 2020-12; one that checks and finds that it is not ignores that entry.
+- The manifest of an instance applies to that instance in place of the manifest of its program.
+- A program whose `operations` is absent or empty declares no operations.
 
 ### `id`
 - It is the identifier of the program in the native registry of its platform. Each profile defines which identifier it is and its syntax.
@@ -97,8 +128,36 @@ A manifest that does not meet a requirement that this specification or its profi
 
 ### `accepts`
 - Each entry MUST be `type/subtype`, `type/*` or `*/*`, without parameters.
-- A program whose `accepts` is absent or empty accepts no content and answers `deliver`.
+- A program whose `accepts` is absent or empty declares no media ranges.
 - A program SHOULD write `accepts` so that it matches the content it handles under rules 1 to 3 of media type matching, so that senders on platforms without a type hierarchy also find it.
+
+## Program operations
+A program operation is an operation that a program defines, with its name, its meaning, its arguments and its result. A sender performs it with [`call`](#call).
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `name` | string | yes | Name of the operation. |
+| `title` | string | no | Name to display. |
+| `description` | string | no | What the operation does, for people. |
+| `input_schema` | schema | no | Schema of the arguments. |
+| `output_schema` | schema | no | Schema of the result. |
+| `read_only` | boolean | no | Whether the operation changes nothing. |
+
+This type is named `Operation`.
+
+- `name` is a [name](#names) chosen by the program.
+- Without `input_schema`, the operation takes no arguments, and its arguments are the empty object.
+- Without `output_schema`, the result is an object that the manifest does not describe.
+- `read_only` is `false` when absent. When it is `true`, the receiver states that the operation changes nothing, in the receiver or outside it.
+
+### Schemas
+- A schema is a JSON Schema of draft 2020-12 ([JSON-SCHEMA](#normative-references), [JSON-SCHEMA-VALIDATION](#normative-references)). When it contains `$schema`, its value MUST be `https://json-schema.org/draft/2020-12/schema`.
+- `input_schema` and `output_schema` MUST describe only objects: their top level has `"type": "object"`.
+- A schema MUST NOT use the keyword `$id`, and the value of every `$ref` and `$dynamicRef` keyword in it MUST be `#` followed by a JSON Pointer (RFC 6901) or by an anchor of that schema, except a `$ref` whose value is `https://open-program-communication-protocol.github.io/opcp/schema/v0.json#/$defs/Content`. A party that validates against a schema resolves that reference with the definition of `Content` in the schema of this specification, and does not validate against a schema with a reference that it cannot resolve. A party MUST NOT retrieve a schema to resolve a reference.
+- A schema describes a value that is a content item with `"$ref": "https://open-program-communication-protocol.github.io/opcp/schema/v0.json#/$defs/Content"`, so that a party that presents the operation can offer content for it, such as a file. Such a value follows [Content](#content).
+- A content item in a result MUST NOT contain `data` or `handle`.
+- The schemas of a program operation are those of the manifest that applies to the instance, as the instance gives it to that sender when it answers the request. `input_schema` describes the arguments; a receiver is not required to validate them against it, and arguments that it cannot process as the operation defines are `invalid`.
+- A receiver MUST send results that validate against that `output_schema`. A sender is not required to validate them against it.
 
 ## Targets
 A target is a part of an instance that can be named as a destination, such as a panel or a conversation. An instance decides which of its parts it exposes as targets.
@@ -127,7 +186,7 @@ A media range is `type/subtype`, `type/*` or `*/*`, without parameters (RFC 9110
 2. the range is `type/*` and the media type has that type; or
 3. the range is `*/*` and the media type is not `inode/directory`.
 
-A profile MAY extend matching with the type hierarchy of its platform: a media type also matches a range that the platform declares as one of its supertypes. An extension only adds matches.
+A profile MAY extend matching with the type hierarchy of its platform: a media type also matches a range when a supertype that the platform declares for it, directly or through other supertypes, matches the range under rules 1 to 3. An extension only adds matches.
 
 - A sender MAY deliver content that does not match to a receiver named explicitly.
 - The receiver MAY reject any content with `not_accepted`.
@@ -168,11 +227,21 @@ A sender that offers receivers to choose from, such as in a menu, finds them amo
 - A sender SHOULD NOT offer a program that has no manifest and no live instances unless every content item can be passed to it through the native registry, directly or after saving it to a file.
 
 ## Operations
+The core has four operations: `describe`, `targets`, `deliver` and `call`. Every program that publishes MUST implement `deliver`; the others are optional, and a receiver that does not implement one answers `unsupported`. The sender reaches the receiver of any of them as described in [Resolution and activation](#resolution-and-activation).
+
+When the channel ends before the response, the sender does not know the outcome: the receiver might have performed the operation, and a sender that retries might perform it twice.
+
+### `describe`
+`describe` gives the manifest of an instance: what it offers now.
+
+- It has no arguments.
+- The result is a `Manifest`. Its `id` is the identifier of the program of the instance.
+- The manifest of an instance can change while the instance runs. The receiver MAY give different manifests to different senders or through different endpoints.
+- A sender that receives `unsupported` uses the manifest of the program or, when it has none, its entry in the native registry.
 
 ### `deliver`
 `deliver` hands one or more content items to a program without stating what to do with them. The receiver decides: open them, store them, attach them to something, or reject them.
 
-- Every program that publishes MUST answer `deliver`.
 - A successful response means that the receiver has taken the content and is responsible for it from then on.
 
 Arguments:
@@ -183,16 +252,15 @@ Arguments:
 | `target` | string | no | Identifier of the target of the destination. |
 
 - Each item is a separate piece of content. Their order is the order chosen by the sender.
+- An item of `content` that has `data` or `handle` and that the request does not mark makes the request `invalid`.
 - On success the result is empty.
 - The receiver takes all the items or rejects the delivery. When it rejects it, it MUST NOT keep any of the content.
 - When the channel ends before the receiver has read the whole request, the receiver does not take any of the content.
-- When the channel ends before the response, the sender does not know the outcome: the receiver might have taken the content, and a sender that retries might deliver it twice.
 - Without `target`, the content is delivered to the instance; the receiver decides where it goes.
-- `target` MUST NOT be empty. A sender MUST NOT send `target` to an instance that has not listed that identifier in a `targets` result, obtained by any party.
+- `target` MUST NOT be empty. A sender obtains target identifiers from the `targets` results of that instance.
 - `not_found`: the instance has no target with that identifier that it exposes to the sender through that endpoint.
 - `not_accepted`: the receiver does not accept the media types of the items, or the URI schemes in them.
 - `too_large`: the receiver does not accept the size of the request or of an item. The sender MAY retry with `location` or `handle` instead of `data`.
-- The sender reaches the receiver as described in [Resolution and activation](#resolution-and-activation), which can report `unreachable` or `launched` instead of a response.
 
 ### `targets`
 `targets` lists the targets of an instance.
@@ -206,6 +274,30 @@ Arguments:
 
 - The receiver decides which targets it lists, and MAY list different targets to different senders or through different endpoints.
 - A sender that receives `unsupported` treats the instance as having no targets.
+
+### `call`
+`call` performs a program operation.
+
+Arguments:
+
+| Field | Type | Required | Meaning |
+|---|---|---|---|
+| `operation` | string | yes | Name of the program operation. |
+| `arguments` | object | yes | Arguments of the program operation. |
+
+- On success the result is the result of the program operation.
+- A receiver answers `unsupported` when it has no program operation with that name that it exposes to the sender through that endpoint.
+- A receiver MAY have program operations that its manifest does not list, and a sender MAY call an operation that it has not found in a manifest, such as one it knows in advance.
+- The error codes of a program operation are as [Names](#names) states.
+
+## Permissions
+The receiver decides, for each program of a sender and each operation, whether to allow it, deny it or ask the user. When it denies it, or the user does not allow it, the receiver answers `denied`. A program operation is decided by its name.
+
+When the user has not decided otherwise, a receiver applies these defaults, or for an operation a stricter one, where denying is stricter than asking and asking is stricter than allowing:
+1. To a sender of the same user that the profile determines is not confined, every operation is allowed.
+2. To any other sender, `describe`, `targets` and `deliver` are allowed, and each program operation asks the user, or is denied when the receiver cannot ask.
+
+- `read_only` does not change these defaults.
 
 ## Errors
 An operation either succeeds with its result or fails with an error.
@@ -221,25 +313,21 @@ An operation either succeeds with its result or fails with an error.
 | `denied` | The sender is not permitted to perform the operation. | Report it; the answer does not change until the user changes what the receiver permits. |
 | `not_accepted` | The receiver does not accept the media types of the content, or the URI schemes in it. | Deliver to another receiver or in another media type. |
 | `too_large` | The request exceeds a limit of the receiver, such as its size, the size of an item, or the number of items or handles. | Retry with `location` or `handle` instead of `data`, or with less content. |
-| `not_found` | The request names something that the receiver does not have. | Obtain the targets again, or deliver without `target`. |
-| `unsupported` | The receiver does not implement the operation. | Use another operation; for `targets`, treat the instance as having no targets. |
+| `not_found` | The request names something that the receiver does not have. | Obtain the targets or the manifest again, or deliver without `target`. |
+| `unsupported` | The receiver does not implement the operation. | Use another operation; for `describe` and `targets`, as each states. |
 | `unsupported_version` | The receiver does not implement the major version of the request. | Retry with one of the major versions in `versions`. |
-| `invalid` | The request is malformed. | Nothing; repeating the request gives the same answer. |
+| `invalid` | The request is malformed. | Correct the request; repeating it unchanged gives the same answer. |
 | `failed` | The receiver tried and failed. | Retry later; with `deliver`, the receiver kept none of the content. |
 
-- A receiver checks a request in this order and answers the first error it finds: the major version (`invalid` when it is absent or malformed, then `unsupported_version`), whether it can obtain the user of the sender (`denied`), the operation (`invalid` or `unsupported`, as the binding states), whether the sender is permitted to perform it (`denied`), and then the arguments. For `deliver`, the arguments are checked in this order: `invalid`, `not_found`, and then `not_accepted` and `too_large`.
+- A receiver checks a request in this order and answers the first error it finds: the major version (`invalid` when it is absent or malformed, then `unsupported_version`), whether it can obtain the user of the sender (`denied`), the operation, including for `call` the name of the program operation (`invalid` or `unsupported`, as the binding states), whether the sender is permitted to perform it (`denied`), and then the arguments. For `deliver`, the arguments are checked in this order: `invalid`, `not_found`, and then `not_accepted` and `too_large`. For a program operation, `invalid` comes first, and the program decides the order of the rest.
 - A receiver MAY answer `too_large`, and `failed` when it fails, at any step after the major version.
 - A request that does not meet a requirement that this specification places on its content is `invalid`.
 - A party that receives a code it does not know MUST treat it as `failed`.
-- A sender that receives a result that does not meet the requirements of this specification MUST treat it as `failed`.
+- A sender that receives a result that does not meet the requirements of this specification, or that does not validate against `output_schema` when the sender validates it, does not know the outcome, as when the channel ends before the response.
 
 ## Extensibility
-- A party MUST ignore fields it does not know.
-
-### Names
-- Names of operations, fields, error codes, bindings and profiles that contain no `.` are reserved to this specification and are assigned only by its revisions.
-- Any other such name MUST start with a reverse domain name that its author controls, such as `org.example.`. A party that does not know it ignores it, if it is a field, and otherwise treats it as unknown.
-- Media types are named as [`media_type`](#media_type) states.
+- A party MUST ignore fields it does not know in the types that this specification defines, including the content items in arguments and results. Names are assigned as [Names](#names) states.
+- The arguments and results of a program operation are as its program defines. A party ignores the fields at their top level whose names start with `_` and that it does not know, and removes them before it validates the arguments or the result against a schema. A receiver MAY answer `invalid` to arguments with other fields that it does not know.
 
 ## Versioning
 - The protocol has a major version, a non-negative integer. It changes only with a change that is not backward compatible. A change is not backward compatible when a party that implements the previous revision of the same major version, as sender or as receiver, would no longer process a request or its response correctly. A change that a receiver needs to understand to process a request, or that a sender needs to understand to process a response, is not backward compatible.
@@ -259,13 +347,13 @@ Adversaries:
 1. **Other users of the device**: they reach a party only as the profile and the receiver allow, cannot read or alter channels they are not a party to, and cannot assume the identity of another party.
 2. **The network**: it controls the communication between devices: it can read, remove, alter and inject messages. A binding between devices MUST protect against it the confidentiality and integrity of the channel and the identity of both parties.
 3. **Confined programs**: a program confined by its platform, such as one in a sandbox, has its own identity, and receivers decide what it may do.
-4. **The other party**: a receiver treats everything it receives as untrusted input, and a sender assumes that a receiver may misuse what it is given. Each party bases its decisions on the identity of the other.
+4. **The other party**: each party treats everything it receives, requests and responses, as untrusted input, and assumes that the other party may misuse what it is given. Each party bases its decisions on the identity of the other.
 
 Out of scope:
 - Impersonation among processes of the same user that the platform does not confine. It can be detected only where the platform provides an identity stronger than the user, such as a code signature or a sandbox identifier.
 - Denial of service by processes of the same user that the platform does not confine.
 - A compromised operating system.
-- What a receiver does with the URIs in the content, which it accesses with its own authority.
+- What a party does with the URIs in the content it receives, which it accesses with its own authority.
 - The security of what is built on top, such as an agent acting on what it receives.
 
 ### Unlisted endpoints
@@ -275,12 +363,21 @@ Out of scope:
 ### Code that a party runs for others
 - The identity that a party obtains is that of the program that opened the channel. A program that runs code from others, such as web pages, extensions, plugins or an agent, decides which of that code may use OPCP with its identity and what it may send or request.
 
+### Permissions
+- Asking the user does not stop a sender that the platform does not confine: it can reach what the operation reaches by other means, such as reading the files and memory of the receiver.
+- An operation that changes nothing can still expose private data.
+- A sender can make a receiver ask the user repeatedly. A receiver that asks SHOULD keep the answer of the user for that sender and operation, or otherwise limit how often it asks about the same sender.
+
+### Manifests
+- A manifest, its schemas included, is written by the receiver and is untrusted input for the sender, including when the sender passes it to an agent.
+- A schema can be recursive through `$ref`, and its regular expressions, in `pattern` and `patternProperties`, can take time that grows exponentially with the length of the value. A party that walks or validates a schema written by another SHOULD limit the depth to which it walks it and the time it spends.
+
 ### Targets
 - An instance identifier is unique only among live instances, and a target identifier only while its instance runs. A sender that keeps a target after its instance ended can reach a new instance with the same identifier and a target with the same identifier, with a probability that depends on how the profile chooses instance identifiers.
 
 ### Privacy
 - Discovery reveals to any party that can discover, confined or not, which programs have live instances and how many. A profile states which confined programs can discover.
-- The `id` and `name` of a target can reveal what the user is doing, such as the title of a conversation. A receiver SHOULD decide which targets it lists to a sender based on the identity of the sender, as it decides what that sender may do.
+- The manifest that an instance gives with `describe`, such as the values and titles in its schemas, and the `id` and `name` of a target can reveal what the user is doing, such as the title of a conversation. A receiver whose manifest or targets reveal it SHOULD decide which manifest it gives, and which targets it lists, to a sender based on the identity of the sender, as it decides what that sender may do.
 
 ### Resources
 - A receiver SHOULD limit the number of channels it serves at once, the size of what it reads and the number of handles it keeps.
@@ -288,10 +385,19 @@ Out of scope:
 - A sender SHOULD limit how long it waits for a response and the size of the response it reads. The core sets no time limit. A sender that stops waiting, or stops reading a response because of its limit, closes the channel; the outcome is then unknown, as when the channel ends before the response.
 - A sender that sends requests to several instances, such as to offer their targets, SHOULD NOT let one of them delay the others.
 
+### Content
+- A `location` in content that a party received can name what that party can access and the party that sent it cannot. A party that sends that content on with a `handle` to, or the bytes of, what is at that `location` gives that access to its receiver.
+
 ### Saved content
 - A file saved to launch a program stays on the device after the delivery, readable as its permissions allow, until the user removes it.
 - A content item that is saved can be a stream that never ends. A sender that saves it SHOULD limit the size of the file.
 
 ### Text for display
-- `message`, `filename`, the `name` of a manifest, and the `id` and `name` of a target are untrusted text. A party that displays them SHOULD neutralize control characters and bidirectional formatting characters.
-- The `name` of a manifest, `message` and the `name` of a target carry no language tag; they are in the language that their author chooses.
+- `message`, `filename`, the `name` of a manifest, the `name`, `title` and `description` of an operation, every string in its schemas, the strings in the result of a program operation other than the content items in it, and the `id` and `name` of a target are untrusted text. A party that displays them SHOULD neutralize control characters and bidirectional formatting characters.
+- These texts carry no language tag; they are in the language that their author chooses.
+
+## References
+
+### Normative references
+- [JSON-SCHEMA] Wright, A., Andrews, H., Hutton, B., and G. Dennis, "JSON Schema: A Media Type for Describing JSON Documents", Draft 2020-12, draft-bhutton-json-schema-01, June 2022.
+- [JSON-SCHEMA-VALIDATION] Wright, A., Andrews, H., and B. Hutton, "JSON Schema Validation: A Vocabulary for Structural Validation of JSON", Draft 2020-12, draft-bhutton-json-schema-validation-01, June 2022.

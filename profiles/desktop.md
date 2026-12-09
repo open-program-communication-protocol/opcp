@@ -33,7 +33,7 @@ This profile covers Linux, macOS and Windows. Its base binding is [HTTP over Uni
 - `OPCP_PARENT` designates that instance of that program, named through that endpoint, and is how a process learns the unlisted endpoint of the instance that launched it under [Resolution and activation](../core.md#resolution-and-activation). A sender MAY also offer that instance as a destination.
 
 ### Manifests
-- A manifest is a file named `<id>.json` in an `opcp/manifests` directory under the data directories of the platform, searched in the order that the platform section states. The first manifest found applies. Manifests are enumerated by listing those directories in the same order. It is a JSON object in UTF-8 that follows I-JSON (RFC 7493). When it cannot be read, is not I-JSON, is invalid, or its `id` differs from the name of its file, the program has no manifest.
+- A manifest is a file named `<id>.json` in an `opcp/manifests` directory under the data directories of the platform, searched in the order that the platform section states. The manifest in the first of those directories that has an entry named `<id>.json` applies. Manifests are enumerated by listing those directories in the same order. It is a JSON object in UTF-8 that follows I-JSON (RFC 7493). When it cannot be read, is not I-JSON, is invalid, or its `id` differs from the name of its file, the program has no manifest.
 
 ### Identity
 - Each party obtains the user of the other from the socket, by the mechanism of its platform section.
@@ -50,6 +50,7 @@ This profile covers Linux, macOS and Windows. Its base binding is [HTTP over Uni
 
 ### Security considerations
 - On Linux, a process of the same user that the platform does not confine can present itself as a program in Flatpak.
+- On Linux, this profile detects no confinement other than Flatpak. A process confined by another mechanism that lets it reach the OPCP directory is determined to be not confined.
 - A process inherits `OPCP_PARENT` unless the process that launches it changes it. It reaches every process launched under the processes that an instance launched with it, including programs that are not parts of that instance.
 - The download directory is chosen by the user, and other users or confined programs may be able to write in it. After a saved file is created, it can be replaced or modified by anyone who can write in that directory.
 - A sender that ends while saving leaves its temporary file, whose name starts with `.`, in the download directory.
@@ -68,15 +69,16 @@ This profile covers Linux, macOS and Windows. Its base binding is [HTTP over Uni
 
 ### Programs and manifests
 - The identifier of a program is its desktop file ID without the `.desktop` suffix (Desktop Entry Specification). It consists of non-empty elements of `A` to `Z`, `a` to `z`, `0` to `9`, `_` and `-`, separated by `.`. A desktop entry whose desktop file ID, without the suffix, does not have this syntax is not in the native registry. Identifiers are compared byte by byte. A program without a desktop entry uses an identifier with the same syntax, in reverse domain notation.
-- The native registry is the set of desktop entries of type `Application` that are not `Hidden`, located and chosen by precedence as the Desktop Entry Specification describes. An entry whose `TryExec` key names a file that does not exist or is not executable, looked up in `$PATH` when the name has no `/`, is skipped, and the next entry with the same desktop file ID in order of precedence is considered instead. The name of a program is the localized `Name` key of its desktop entry.
+- The native registry is the set of desktop entries of type `Application` that are not `Hidden`, located and chosen by precedence as the Desktop Entry Specification describes. An entry that is not `Hidden` and whose `TryExec` key names a file that does not exist or is not executable, looked up in `$PATH` when the name has no `/`, is skipped, and the next entry with the same desktop file ID in order of precedence is considered instead. The name of a program is the localized `Name` key of its desktop entry.
 - The programs in the native registry are enumerated from the desktop entries in the `applications` directory under `$XDG_DATA_HOME` and under each directory of `$XDG_DATA_DIRS`, with their desktop file IDs and precedence. `NoDisplay`, `OnlyShowIn` and `NotShowIn` do not remove a program from the native registry. The media ranges that an entry declares are the entries of its `MimeType` key, and `text/uri-list` when one of them is `x-scheme-handler/<scheme>`.
 - Manifests are searched under `$XDG_DATA_HOME` and then under each directory of `$XDG_DATA_DIRS`, in order.
 
 ### Identity
 - The user and the process of the other party come from `SO_PEERCRED`. A process ID of 0 means that the process is in another PID namespace, and the party cannot read it.
 - Where the kernel provides `SO_PEERPIDFD`, a party that reads `/proc/<pid>` checks afterwards through the pidfd that the process has not exited. Otherwise, it cannot read the process.
-- In this profile, Flatpak is the only confinement on Linux. A process is in Flatpak when `/proc/<pid>/root/.flatpak-info` exists. Its verified identity is the `name` key of the `[Application]` group of that file. Without that group, the process is confined and its program is unknown.
+- In this profile, Flatpak is the only confinement on Linux. A process is in Flatpak when `/proc/<pid>/root/.flatpak-info` exists; a party that cannot determine whether it exists cannot read the process. Its verified identity is the `name` key of the `[Application]` group of that file. Without that group, the process is confined and its program is unknown.
 - Where the kernel does not provide `SO_PEERPIDFD`, a receiver cannot tell a sender in Flatpak from a sender that the platform does not confine: the program of both is unknown.
+- A receiver determines that a sender is not confined when it can read the process of the sender and the process is not in Flatpak.
 
 ### Launching
 - A sender does not expand the `Exec` key of a desktop entry whose `Terminal` key is `true`.
@@ -87,7 +89,7 @@ This profile covers Linux, macOS and Windows. Its base binding is [HTTP over Uni
   - It has the media type `text/uri-list`, and `MimeType` contains `x-scheme-handler/<scheme>` for the scheme of each URI in its `text`. The URIs are passed through `%u` or `%U`.
 - Matching against `MimeType` includes the extension of [Media types](#media-types).
 - The launch follows the Desktop Entry Specification, with one launch per path or URI for `%f` and `%u`.
-- The download directory is the value of `XDG_DOWNLOAD_DIR` in `$XDG_CONFIG_HOME/user-dirs.dirs`, or in `$HOME/.config/user-dirs.dirs` when `$XDG_CONFIG_HOME` is not set to an absolute path, from a line `XDG_DOWNLOAD_DIR="<path>"`, where `<path>` is in double quotes and is either an absolute path or `$HOME` optionally followed by `/` and a relative path, with `$HOME` replaced by the home directory. A value in any other form is ignored. When the file or the key is absent, the value is ignored, or it is not an existing directory, it is `$HOME`.
+- The download directory is the value of `XDG_DOWNLOAD_DIR` in `$XDG_CONFIG_HOME/user-dirs.dirs`, or in `$HOME/.config/user-dirs.dirs` when `$XDG_CONFIG_HOME` is not set to an absolute path, from a line `XDG_DOWNLOAD_DIR="<path>"`, where `<path>` is in double quotes and is either an absolute path or `$HOME` optionally followed by `/` and a relative path, with `$HOME` replaced by the home directory. A value in any other form is ignored, and with several lines the last one that is not ignored applies. When the file or the key is absent, the value is ignored, or it is not an existing directory, it is `$HOME`.
 - The extensions associated with a media type are those of its glob patterns of the form `*.<extension>` in shared-mime-info.
 - A sender saves a file without execute permission. It creates it with `O_CREAT` and `O_EXCL` under a temporary name that starts with `.`, writes it, and moves it to its name in the same way as an instance moves its socket. On failure it removes the temporary entry.
 
@@ -95,7 +97,7 @@ This profile covers Linux, macOS and Windows. Its base binding is [HTTP over Uni
 - Among the programs without a manifest and without live instances that a sender offers under [Offering receivers](../core.md#offering-receivers), those whose desktop entries have the same localized `Name` in the same locale and the same `Exec` key, compared byte by byte, and the same value of `DBusActivatable`, `false` when absent, SHOULD be offered as one, so that a program installed with several desktop entries is offered once: the first, in byte order of desktop file ID, among those whose `NoDisplay` is not `true`, or among all of them when every one has it.
 
 ### Media types
-- Matching is extended with the hierarchy of shared-mime-info: its explicit subclasses, the subclassing of every `text/*` type from `text/plain`, and its aliases.
+- Matching is extended with the hierarchy of shared-mime-info: its explicit subclasses, the subclassing of every `text/*` type from `text/plain`, and its aliases, which are replaced by their canonical types in the media type and in the range before matching.
 
 ### Flatpak
 - A program in Flatpak has the permissions `--filesystem=xdg-run/opcp:ro` and `--filesystem=xdg-run/opcp/<id>:create`, where `<id>` is its application ID.
