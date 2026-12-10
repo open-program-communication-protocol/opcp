@@ -1,0 +1,16 @@
+{
+  "id": "org.example.Todo",
+  "name": "Todo",
+  "operations": [
+    {
+      "name": "add_task",
+      "title": "Add task",
+      "description": "Add a task to the end of the todo list.",
+      "input_schema": {
+        "type": "object",
+        "properties": {"text": {"type": "string", "description": "The task"}},
+        "required": ["text"]
+      }
+    }
+  ]
+}
