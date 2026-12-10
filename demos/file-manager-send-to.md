@@ -6,7 +6,7 @@ In Dolphin, the KDE file manager, `README.md` is sent twice through a "Send to�
 
 ## The pieces
 - **"Send to…"** is a Dolphin service menu ([`opcp-send-to.desktop`](opcp-send-to.desktop), in `~/.local/share/kio/servicemenus/`) that runs a short shell script ([`opcp-send-to`](opcp-send-to), in the `PATH`) with the selected files. The script uses the `opcp` command line client and `kdialog` for the list; Dolphin itself is unchanged.
-- **The Claude Code session** runs with a plugin that starts `opcp-mcp`, an MCP server that publishes the session as an instance of `com.anthropic.ClaudeCode` with one target, named after its folder and start time (`opcp-demo · 12:09`).
+- **The Claude Code session** runs with a plugin ([opcp-claude-code](https://github.com/rafa-capilla/opcp-claude-code)) that starts `opcp-mcp` ([opcp-mcp](https://github.com/open-program-communication-protocol/opcp-mcp)), an MCP server that publishes the session as an instance of `com.anthropic.ClaudeCode` with one target, named after its folder and start time (`opcp-demo · 12:09`).
 - **Kate** has no manifest and no live instance; it is known only through its desktop entry (`org.kde.kate.desktop`, `MimeType=text/plain;…`, `Exec=kate -b %U`).
 
 ## What happened over OPCP
