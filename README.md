@@ -3,7 +3,7 @@
 > [!WARNING]
 > Draft (version 0).
 
-OPCP lets programs find each other and hand each other content and requests, without an intermediary. A program that adopts it says what it accepts and which operations it offers; any other program, script or agent can discover it and use them.
+OPCP lets programs find each other, send each other content and use each other's operations, without an intermediary. A program that adopts it says what it accepts and which operations it offers; any other program (an app, a script, an agent) can discover it and use them.
 
 See it working: [three short demos](https://open-program-communication-protocol.github.io/opcp/demos/), in which an agent uses a program it has never seen, a file manager sends to programs with and without OPCP, and an agent puts a file in a pane of another program.
 
@@ -29,7 +29,7 @@ $ curl --unix-socket $S -H 'OPCP-Version: 0' --json '{"content":[{"media_type":"
 ```
 
 ## Status
-Implemented on Linux, except Snap and confinement other than Flatpak. macOS and Windows are open. Reference implementation: [opcp-rs](https://github.com/open-program-communication-protocol/opcp-rs) (Rust library and `opcp` CLI).
+Implemented on Linux, except Snap and confinement other than Flatpak. macOS and Windows are open. Reference implementation: [opcp-rs](https://github.com/open-program-communication-protocol/opcp-rs) (Rust library and `opcp` CLI). [opcp-mcp](https://github.com/open-program-communication-protocol/opcp-mcp) lets an MCP client send and receive content over OPCP.
 
 ## Principles
 1. **No intermediary**: parties connect directly. Nothing has to run besides the programs themselves, and what they share is files with a convention.
@@ -50,10 +50,14 @@ Implemented on Linux, except Snap and confinement other than Flatpak. macOS and 
 - **D-Bus**: the closest, and OPCP borrows its activation and the trust model of its session bus. But it needs a bus daemon, is used almost only on Linux, and each program exposes its own interfaces with no common way to say what it accepts or offers.
 - **Portals** (Flatpak): services of the system for sandboxed apps, with fixed verbs; one program cannot reach the actions of another.
 - **"Open with" and "Share"**: closed menus that hand a file to a whole program, without knowing what is open in it or whether it took the file.
-- **MCP**: made for an AI application to use tools that someone configured; it has no discovery of what is on the machine and is not meant for programs to use each other.
+- **MCP**: made for an AI application to use tools that someone configured; it has no discovery of what is on the machine and is not meant for programs to use each other. A program that already offers MCP tools can offer the same ones as operations.
 
 ## Specification
 - [Core](core.md): terms, conformance, conventions, transport requirements, types, operations, errors, permissions, resolution and activation.
 - [Schema](schema/v0.json): the types of the core as JSON Schema, identified by `https://open-program-communication-protocol.github.io/opcp/schema/v0.json`. Where it and the text differ, the text applies.
 - [HTTP over Unix socket](bindings/http-unix.md), the binding named `http-unix`.
 - [Desktop](profiles/desktop.md), the profile named `desktop`.
+
+## Vision
+- **Programs built from programs**: programs publish their APIs over OPCP, so that each one can focus on what it does best and take the rest from the others. A code editor could show a repository's history with the Git client already on the machine; a chat app could remove the background of a photo with the image editor the user has.
+- **Other devices**: programs reach each other across devices over the network. The core states what it needs from a transport as properties, so a binding and a profile for the network can add this without changing what is local.
