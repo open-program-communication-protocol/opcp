@@ -43,7 +43,7 @@ A binding MUST provide:
 5. **End**: each party learns when the other end of the channel is closed, as happens when the other party ceases to exist. On the same device, it learns it without waiting for a timeout; a binding between devices states how long it can take.
 
 A binding MAY provide:
-6. **Handles**: passing open files with a message. Handles are bound to the message they travel with, the receiver can tell when not all of them arrived, and the transport adds no access rights to them. A binding that does not provide handles MUST state so; over it, content travels by URI or inline.
+6. **Handles**: passing open files with a message. Handles are bound to the message they travel with, the party that receives them can tell when not all of them arrived, and the transport adds no access rights to them. A binding that does not provide handles MUST state so; over it, content travels by URI or inline.
 
 When the program of the sender cannot be determined, the receiver treats the sender as an unknown program.
 
@@ -94,29 +94,29 @@ A content item is one piece of content with a media type. It identifies the orig
 | `data` | bytes | no | The content as bytes. |
 | `handle` | handle | no | An open file from which the content is read. |
 
-This type is named `Content`. `text`, `data` and `handle` are the bytes of the content.
+This type is named `Content`. `text`, `data` and `handle` are the bytes of the content. A content item travels in the arguments of a request or in the result of a response; in the rules on content items, the party that sends it is the party that sends the request or the response that carries it, and the party that receives it is the other party.
 
 - A content item MUST contain `location`, the bytes, or both. It MUST NOT contain more than one of `text`, `data` and `handle`.
 - When a content item contains both, the bytes are the content and `location` identifies its original. The bytes MAY differ from what is at `location`, for example when they contain unsaved changes.
-- In a request, the content items that have `data` or `handle` are those that the request marks, as its binding states. A request can mark values at any position of its arguments. A value that the request does not mark is not a content item with `data` or `handle`, whatever its fields.
+- In the arguments of a request or the result of a response, the content items that have `data` or `handle` are those that the request or the response marks, as its binding states. It can mark values at any position of the arguments or the result. A value that is not marked is not a content item with `data` or `handle`, whatever its fields.
 
 ### `media_type`
 - It MUST follow the `media-type` syntax of RFC 9110, section 8.3.1, and SHOULD be a type registered in the IANA Media Types registry when one describes the content. The type and the subtype MUST NOT be `*`.
 - A directory has the media type `inode/directory`. A content item of this type MUST contain `location` and MUST NOT contain bytes.
 - With `text`, it MUST NOT have a `charset` parameter.
-- The receiver MUST take the type of the content from `media_type` and MUST NOT infer it from `filename`.
+- The party that receives the content MUST take its type from `media_type` and MUST NOT infer it from `filename`.
 
 ### `filename`
 - It MUST NOT be empty, contain path separators (`/`, `\`) or NUL, or be `.` or `..`.
-- A receiver that stores the content under this name MUST ensure that the resulting path stays inside the place it chose.
+- A party that stores the content under this name MUST ensure that the resulting path stays inside the place it chose.
 
 ### `location`
 - It MUST match the `URI` rule of RFC 3986, section 3. A local file is identified by a `file` URI (RFC 8089).
-- The receiver MAY keep `location` as a reference to the original instead of copying the content. The receiver might not be able to access it.
-- When the original is a local file and the content is what is at `location`, the sender SHOULD include a `handle` to it when the binding provides handles, so that a receiver that cannot open `location` can still read it. Without handles, it SHOULD NOT include `data`, unless the receiver is a confined program.
+- The party that receives the content MAY keep `location` as a reference to the original instead of copying the content. It might not be able to access it.
+- When the original is a local file and the content is what is at `location`, the party that sends the content SHOULD include a `handle` to it when the binding carries handles to the other party in that message, so that a party that cannot open `location` can still read it. Without handles, it SHOULD NOT include `data`, unless the other party is a confined program.
 
 ### `text`
-- It is the content as a sequence of Unicode characters. The sender SHOULD only use it with media types whose content is text.
+- It is the content as a sequence of Unicode characters. The party that sends the content SHOULD only use it with media types whose content is text.
 - A link to be treated as a link is sent with the media type `text/uri-list` (RFC 2483) in `text`.
 
 ### `data`
@@ -124,10 +124,10 @@ This type is named `Content`. `text`, `data` and `handle` are the bytes of the c
 
 ### `handle`
 - It refers to an open file carried with the message by the binding (transport requirement 6). Its value is the index of that file among those carried with the message, starting at 0. Two content items MUST NOT refer to the same handle.
-- The sender MUST pass it open for reading only. It stays valid for as long as the receiver keeps it open.
-- It MAY be a pipe or another stream that cannot be repositioned. The receiver MUST NOT assume that it can reposition the stream or know its size in advance. When the content is in a regular file, the sender SHOULD pass that file, so that the receiver can know its size and reposition it.
-- When a handle is a stream, the receiver cannot tell whether it ended because the content ended or because the writer ended.
-- When a content item has bytes that are in a file and its content is not what is at `location`, the sender SHOULD carry them as `handle` when the binding provides handles, and as `data` otherwise.
+- The party that sends it MUST pass it open for reading only, and does not use that open file after sending it. It stays valid for as long as the party that receives it keeps it open.
+- It MAY be a pipe or another stream that cannot be repositioned. The party that receives it MUST NOT assume that it can reposition the stream or know its size in advance. When the content is in a regular file, the party that sends it SHOULD pass that file, so that the other party can know its size and reposition it.
+- When a handle is a stream, the party that receives it cannot tell whether it ended because the content ended or because the writer ended.
+- When a content item has bytes that are in a file and its content is not what is at `location`, the party that sends the content SHOULD carry them as `handle` when the binding carries handles to the other party in that message, and as `data` otherwise.
 
 ## Manifests
 A manifest states what a program offers: the content it accepts and its operations. The manifest of a program is the one that the program declares about itself, available while it is not running; each profile defines where these are stored. The manifest of an instance is the one that the instance gives with [`describe`](#describe).
@@ -182,7 +182,6 @@ This type is named `Operation`.
 - `input_schema` and `output_schema` MUST describe only objects: their top level has `"type": "object"`.
 - A schema MUST NOT use the keyword `$id`, and the value of every `$ref` and `$dynamicRef` keyword in it MUST be `#` followed by a JSON Pointer (RFC 6901) or by an anchor of that schema, except a `$ref` whose value is `https://open-program-communication-protocol.github.io/opcp/schema/v0.json#/$defs/Content`. A party that validates against a schema resolves that reference with the definition of `Content` in the schema of this specification, and does not validate against a schema with a reference that it cannot resolve. A party MUST NOT retrieve a schema to resolve a reference.
 - A schema describes a value that is a content item with `"$ref": "https://open-program-communication-protocol.github.io/opcp/schema/v0.json#/$defs/Content"`, so that a party that presents the operation can offer content for it, such as a file. Such a value follows [Content](#content).
-- A content item in a result MUST NOT contain `data` or `handle`.
 - The schemas of a program operation are those of the manifest that applies to the instance, as the instance gives it to that sender when it answers the request. `input_schema` describes the arguments; a receiver is not required to validate them against it, and arguments that it cannot process as the operation defines are `invalid`.
 - A receiver MUST send results that validate against that `output_schema`. A sender is not required to validate them against it.
 
@@ -361,7 +360,7 @@ An operation either succeeds with its result or fails with an error.
 - Every request carries the major version that the sender uses. A request without it is `invalid`.
 - A receiver that does not implement that version answers `unsupported_version`, and MAY include in the error the major versions it implements. The sender MAY retry with one of them.
 - The way a request carries its major version, and the `unsupported_version` error with its `versions` field, are the same in every major version. Each binding states the parts of its framing that a receiver needs to read the major version of a request and that a sender needs to read that error, and those parts are the same in every major version of the protocol over that binding.
-- This text defines major version 0. The rules of this section apply to drafts of this specification: a published draft that is not backward compatible with the previously published draft that defines a major version defines the next major version.
+- This text defines major version 0. Major version 0 is a draft: its revisions can be incompatible with each other, and a party cannot tell from the request which revision the other implements. The first rule of this section applies from major version 1.
 
 ## Security considerations
 
@@ -404,16 +403,17 @@ Out of scope:
 
 ### Privacy
 - Discovery reveals to any party that can discover, confined or not, which programs have live instances and how many. A profile states which confined programs can discover.
+- A handle can reveal to the party that receives it the path of the file, where the system exposes it.
 - The manifest that an instance gives with `describe`, such as the values and titles in its schemas, and the `id` and `name` of a target can reveal what the user is doing, such as the title of a conversation. A receiver whose manifest or targets reveal it SHOULD decide which manifest it gives, and which targets it lists, to a sender based on the identity of the sender, as it decides what that sender may do.
 
 ### Resources
-- A receiver SHOULD limit the number of channels it serves at once, the size of what it reads and the number of handles it keeps.
-- A handle can be a stream that never ends. A receiver SHOULD NOT let reading it block the handling of other requests.
+- A receiver SHOULD limit the number of channels it serves at once and the size of what it reads.
+- A party SHOULD limit the number of handles it keeps. A handle can be a stream that never ends; a party SHOULD NOT let reading it block its other work, such as the handling of other requests.
 - A sender SHOULD limit how long it waits for a response and the size of the response it reads. The core sets no time limit. A sender that stops waiting, or stops reading a response because of its limit, closes the channel; the outcome is then unknown, as when the channel ends before the response.
 - A sender that sends requests to several instances, such as to offer their targets, SHOULD NOT let one of them delay the others.
 
 ### Content
-- A `location` in content that a party received can name what that party can access and the party that sent it cannot. A party that sends that content on with a `handle` to, or the bytes of, what is at that `location` gives that access to its receiver.
+- A `location` in content that a party received can name what that party can access and the party that sent it cannot. A party that sends that content on with a `handle` to, or the bytes of, what is at that `location` gives that access to the party that receives it.
 
 ### Saved content
 - A file saved to launch a program stays on the device after the delivery, readable as its permissions allow, until the user removes it.

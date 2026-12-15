@@ -32,28 +32,35 @@ This binding carries the core over HTTP/1.1 (RFC 9112) on a Unix domain stream s
 - The receiver compares the path octet by octet, without decoding percent-encoding. A request with another method, whose target URI has a query, or with method `POST` and a path that is neither `/` nor `/` followed by a [name](../core.md#names), is `invalid`. A request with method `GET` and another path is `unsupported`, and so is a request `POST /<name>` that [`call`](../core.md#call) answers with `unsupported`. These errors are checked with the operation.
 - A `GET` request has no content: one with a `Content-Length` other than `0` or with `Transfer-Encoding` is `invalid`, checked with the arguments.
 - The body of a `POST` request carries its arguments: those of `deliver`, or for `call` the value of `arguments`, whose `operation` is the `<name>` of the path. A `POST` request whose content is empty, including one with neither `Content-Length` nor `Transfer-Encoding` (RFC 9112, section 6.3), has the arguments `{}`, whatever its `Content-Type`.
-- Each type of the core is encoded as the JSON value of the same kind: `string` as a string, `integer` as a number without fraction or exponent, `boolean` as `true` or `false`, `object` as an object, `array of T` as an array, and `schema` as the JSON value of the schema. `bytes` and `handle` are carried as [Requests](#requests) and [Handles](#handles) state.
+- Each type of the core is encoded as the JSON value of the same kind: `string` as a string, `integer` as a number without fraction or exponent, `boolean` as `true` or `false`, `object` as an object, `array of T` as an array, and `schema` as the JSON value of the schema. `bytes` and `handle` are carried as [Messages with content](#messages-with-content) and [Handles](#handles) state.
 - The arguments are a JSON object (RFC 8259, restricted to I-JSON, RFC 7493), encoded in UTF-8.
-- When no content item has `data` or `handle`, the body is the arguments, with `Content-Type: application/json`.
-- When a content item has `data` or `handle`, the body is `multipart/form-data` (RFC 7578):
-  - The first part has the name `arguments`, `Content-Type: application/json`, and contains the arguments.
-  - The second part has the name `content`, `Content-Type: application/json`, and contains a JSON array of JSON Pointers (RFC 6901), evaluated against the arguments, one for each content item that has `data` or `handle` and for no other value. These are the content items that the request marks ([Content](../core.md#content)). A request in which a pointer does not identify an object that has `data` or `handle`, or in which two pointers identify the same value, is `invalid`.
-  - In a marked content item, the value of `data` is an integer, starting at 0, that identifies a later part. That part has as name the integer in decimal, without leading zeros, and `Content-Type: application/octet-stream`, and contains the bytes. The media type of the content is the one in `media_type`.
-  - The parts whose name is an integer follow the `content` part in increasing order of their integer. Two marked content items MUST NOT have the same `data`. A part whose name is neither `arguments`, `content` nor an integer in decimal without leading zeros makes the request `invalid`.
-- The receiver compares the media type in `Content-Type`, of the body and of each part, case-insensitively and ignores its parameters, except `boundary` for `multipart/form-data`. A `POST` request whose content is not empty and that has no `Content-Type`, or whose media type is not the one that this section requires for its body, is `invalid`, checked with the arguments.
+- The body carries the arguments as [Messages with content](#messages-with-content) states. A `POST` request whose content is not empty and that has no `Content-Type`, or that does not meet that section, is `invalid`, checked with the arguments.
 - The sender SHOULD send `Content-Length` when it knows the size of the body, and otherwise uses chunked transfer coding.
 - When the body is `multipart/form-data`, the sender MUST send `Expect: 100-continue` and waits for `100 Continue` before sending the body. If it receives a final response instead, it does not send the body. If it receives neither within one second, it MAY send the body.
 
+## Messages with content
+A message is the arguments of a request or the result of a successful response.
+
+- When the message marks no content item, the body is the message, with `Content-Type: application/json`.
+- When it marks content items, the body is `multipart/form-data` (RFC 7578):
+  - The first part has the name `arguments` in a request and `result` in a response, `Content-Type: application/json`, and contains the message.
+  - The second part has the name `content`, `Content-Type: application/json`, and contains a JSON array of JSON Pointers (RFC 6901), evaluated against the message, one for each content item that has `data` or `handle` and for no other value. These are the content items that the message marks ([Content](../core.md#content)). Each pointer identifies an object that has `data` or `handle`, and no two pointers identify the same value.
+  - In a marked content item, the value of `data` is an integer, starting at 0, that identifies a later part. That part has as name the integer in decimal, without leading zeros, and `Content-Type: application/octet-stream`, and contains the bytes. The media type of the content is the one in `media_type`.
+  - The parts whose name is an integer follow the `content` part in increasing order of their integer. Two marked content items MUST NOT have the same `data`. The first two parts appear once each, and every other part has as name an integer in decimal without leading zeros.
+- A party compares the media type in `Content-Type`, of the body and of each part, case-insensitively and ignores its parameters, except `boundary` for `multipart/form-data`.
+- A result that does not meet this section does not meet the requirements of this specification ([Errors](../core.md#errors)).
+
 ## Handles
-- The sender passes all the handles of a request in a single `SCM_RIGHTS` control message, sent in the same `sendmsg()` call as the first byte of the request. The value of `handle` is the position of the file descriptor in that message, starting at 0.
-- A request MUST NOT carry more than 253 handles.
+- The party that sends handles passes all the handles of a message in a single `SCM_RIGHTS` control message, sent in the same `sendmsg()` call as the first byte of the request, or of the final response. The value of `handle` is the position of the file descriptor in that message, starting at 0.
+- A message MUST NOT carry more than 253 handles.
 - Where the system passes file descriptors over Unix sockets, the receiver MUST read the first bytes of each connection with `recvmsg()`, with room for 253 file descriptors.
-- If the receiver did not obtain all the file descriptors, which the system indicates with `MSG_CTRUNC`, it MUST answer `failed`.
-- A `handle` value that does not identify a received file descriptor makes the request `invalid`.
-- The receiver closes the received file descriptors that no marked content item names, and discards the parts that no marked content item names.
+- A response carries handles only when its request has exactly one `OPCP-Accept-Handles` header with the value `1`. A sender that sends this header reads the response with `recvmsg()`, with room for 253 file descriptors, until it has received the file descriptors or the header section of the final response.
+- If the party that receives a message did not obtain all the file descriptors, which the system indicates with `MSG_CTRUNC`, a receiver MUST answer `failed`, and for a sender the result does not meet the requirements of this specification.
+- A `handle` value that does not identify a received file descriptor makes a request `invalid`, and a result one that does not meet the requirements of this specification.
+- The party that receives a message closes the received file descriptors that no marked content item names, and discards the parts that no marked content item names. A sender closes all the file descriptors that it received when the response is not a result that meets the requirements of this specification.
 
 ## Responses
-- On success the status is `200` and the body is the result, a JSON object, with `Content-Type: application/json`.
+- On success the status is `200` and the body carries the result as [Messages with content](#messages-with-content) states.
 - The result and the error are encoded as the arguments are ([Requests](#requests)).
 - On failure the body is the error, a JSON object with the fields of [Errors](../core.md#errors), with `Content-Type: application/json`, and the status is:
 
