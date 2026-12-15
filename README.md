@@ -29,7 +29,7 @@ $ curl --unix-socket $S -H 'OPCP-Version: 0' --json '{"content":[{"media_type":"
 ```
 
 ## Status
-Implemented on Linux, except Snap and confinement other than Flatpak. macOS and Windows are open. Reference implementation: [opcp-rs](https://github.com/open-program-communication-protocol/opcp-rs) (Rust library and `opcp` CLI). [opcp-mcp](https://github.com/open-program-communication-protocol/opcp-mcp) lets an MCP client send and receive content over OPCP.
+Implemented on Linux, except Snap and confinement other than Flatpak. macOS and Windows are open. Reference implementation: [opcp-rs](https://github.com/open-program-communication-protocol/opcp-rs) (Rust library and `opcp` CLI). [opcp-mcp](https://github.com/open-program-communication-protocol/opcp-mcp) lets an MCP client send and receive content and perform operations over OPCP.
 
 ## Principles
 1. **No intermediary**: parties connect directly. Nothing has to run besides the programs themselves, and what they share is files with a convention.
