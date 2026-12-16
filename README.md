@@ -5,7 +5,7 @@
 
 OPCP lets programs find each other, send each other content and use each other's operations, without an intermediary. A program that adopts it says what it accepts and which operations it offers; any other program (an app, a script, an agent) can discover it and use them.
 
-See it working: [three short demos](https://open-program-communication-protocol.github.io/opcp/demos/), in which an agent uses a program it has never seen, a file manager sends to programs with and without OPCP, and an agent puts a file in a pane of another program.
+See it working: [four short demos](https://open-program-communication-protocol.github.io/opcp/demos/), in which an agent draws with a person in another program, an agent uses a program it has never seen, a file manager sends to programs with and without OPCP, and an agent puts a file in a pane of another program.
 
 ## Example
 A running program publishes a Unix socket under `$XDG_RUNTIME_DIR/opcp/<program>/<instance>` and speaks HTTP over it:

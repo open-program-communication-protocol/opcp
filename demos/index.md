@@ -1,6 +1,12 @@
 # OPCP demos
 
-Three short recordings of OPCP on Linux, each with what happened over the protocol step by step.
+Four short recordings of OPCP on Linux, each with what happened over the protocol step by step.
+
+## An agent draws with a person in a pane of another program
+
+<video src="agent-draws-in-pane.mp4" controls muted playsinline width="100%"></video>
+
+A Claude Code session in Telier is asked to draw a title in the style of a hand-made sketch. It sees the drawing and draws in it through Telier's operations, and redraws it when the person corrects it with the pen. [What happened](agent-draws-in-pane.md)
 
 ## An agent uses an operation of a program it has never seen
 
